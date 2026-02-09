@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>物理探究：雙光束薄膜干涉模擬</title>
+    <style>
+        body { font-family: "微軟正黑體", sans-serif; background: #1a202c; color: white; display: flex; flex-direction: column; align-items: center; padding: 15px; margin: 0; }
+        .card { background: #2d3748; padding: 25px; border-radius: 20px; width: 95vw; max-width: 950px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+        canvas { background: #0a0f1e; border-radius: 15px; border: 1px solid #4a5568; width: 100%; height: auto; }
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin: 20px 0; }
+        .stat-box { background: rgba(0,0,0,0.3); padding: 12px; border-radius: 12px; border: 1px solid #4a5568; }
+        .val-text { color: #f6e05e; font-weight: bold; font-family: monospace; font-size: 1.4em; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; background: rgba(0,0,0,0.2); padding: 20px; border-radius: 15px; }
+        .slider-group { display: flex; flex-direction: column; align-items: flex-start; }
+        input[type="range"] { width: 100%; cursor: pointer; margin-top: 10px; }
+        .label-tag { font-size: 0.85em; color: #a0aec0; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+   
+    <canvas id="opticsCanvas" width="900" height="480"></canvas>
+
+    <div class="dashboard">
+        <div class="stat-box">
+            <span class="label-tag">光程差 (D)</span><br>
+            <span class="val-text" id="dPathVal">--</span> nm
+        </div>
+        <div class="stat-box">
+            <span class="label-tag">建設性干涉波長 (λ)</span><br>
+            <span class="val-text" id="lambdaVal">--</span> nm
+        </div>
+        <div class="stat-box">
+            <span class="label-tag">觀看夾角 (θ)</span><br>
+            <span class="val-text" id="thetaVal">--</span> °
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="slider-group">
+            <label>薄膜厚度 d: <span class="val-text" id="thicknessText">500</span> nm</label>
+            <input type="range" id="dSlider" min="100" max="700" value="500" oninput="draw()">
+        </div>
+        <div class="slider-group">
+            <label>觀看角度 θ (與水平面): <span class="val-text" id="angleText">33</span>°</label>
+            <input type="range" id="aSlider" min="15" max="75" value="33" oninput="draw()">
+        </div>
+        <div class="slider-group" style="grid-column: span 2;">
+            <label>折射率 n: <span class="val-text" id="nText">1.33</span></label>
+            <input type="range" id="nSlider" min="1.0" max="1.8" step="0.01" value="1.33" oninput="draw()">
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('opticsCanvas'), ctx = canvas.getContext('2d');
+    
+    function nmToRGB(wavelength) {
+        let r, g, b;
+        if (wavelength >= 380 && wavelength < 440) { r = 0.5; g = 0; b = 1; }
+        else if (wavelength >= 440 && wavelength < 490) { r = 0; g = 0.5; b = 1; }
+        else if (wavelength >= 490 && wavelength < 510) { r = 0; g = 1; b = 0.5; }
+        else if (wavelength >= 510 && wavelength < 580) { r = 0.5; g = 1; b = 0; }
+        else if (wavelength >= 580 && wavelength < 645) { r = 1; g = 0.5; b = 0; }
+        else if (wavelength >= 645 && wavelength <= 780) { r = 1; g = 0; b = 0; }
+        else { r = 0.2; g = 0.2; b = 0.2; }
+        return `rgb(${r * 255},${g * 255},${b * 255})`;
+    }
+
+    function drawSun(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.strokeStyle = "#f6e05e";
+        ctx.fillStyle = "#f6e05e";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < 8; i++) {
+            ctx.rotate(Math.PI / 4);
+            ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(25, 0); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawEye(x, y, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-0.1); 
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-90, 0); 
+        ctx.quadraticCurveTo(0, -75, 90, 0); 
+        ctx.quadraticCurveTo(0, 75, -90, 0);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "black";
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const d = parseFloat(document.getElementById('dSlider').value);
+        const thetaDeg = parseFloat(document.getElementById('aSlider').value);
+        const n = parseFloat(document.getElementById('nSlider').value);
+        
+        const iRad = (90 - thetaDeg) * Math.PI / 180;
+        const refractRad = Math.asin(Math.sin(iRad) / n);
+        const D = 2 * n * d * Math.cos(refractRad);
+
+        document.getElementById('dPathVal').innerText = Math.round(D);
+        document.getElementById('lambdaVal').innerText = Math.round(D);
+        document.getElementById('thetaVal').innerText = thetaDeg;
+        document.getElementById('thicknessText').innerText = d;
+        document.getElementById('angleText').innerText = thetaDeg;
+        document.getElementById('nText').innerText = n;
+
+        const interferenceColor = nmToRGB(D);
+        
+        const topY = 300;
+        // 稍微加大比例係數 (0.25)，讓 100-700 的變化更明顯
+        const bottomY = topY + (d * 0.25); 
+        const centerX = 300;
+
+        // 1. 薄膜
+        ctx.fillStyle = "rgba(100, 180, 255, 0.15)";
+        ctx.fillRect(50, topY, 800, bottomY - topY);
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.strokeRect(50, topY, 800, bottomY - topY);
+
+        // 2. 入射太陽光
+        const thetaRad = thetaDeg * Math.PI / 180;
+        const inStartX = centerX - Math.cos(thetaRad) * 200;
+        const inStartY = topY - Math.sin(thetaRad) * 200;
+        drawSun(inStartX, inStartY);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+        ctx.beginPath(); ctx.moveTo(inStartX + 10, inStartY + 10); ctx.lineTo(centerX, topY); ctx.stroke();
+
+        // 3. 反射光
+        const reflectLength = 280; 
+        const reflectX1 = centerX + Math.cos(thetaRad) * reflectLength;
+        const reflectY1 = topY - Math.sin(thetaRad) * reflectLength;
+
+        const shiftX = Math.tan(refractRad) * (bottomY - topY);
+        const bendX = centerX + shiftX;
+        const exitX = bendX + shiftX;
+        const reflectX2 = exitX + Math.cos(thetaRad) * reflectLength;
+        const reflectY2 = topY - Math.sin(thetaRad) * reflectLength;
+
+        ctx.strokeStyle = interferenceColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(centerX, topY); ctx.lineTo(reflectX1, reflectY1); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(centerX, topY); ctx.lineTo(bendX, bottomY); ctx.lineTo(exitX, topY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(exitX, topY); ctx.lineTo(reflectX2, reflectY2); ctx.stroke();
+
+        // 4. 大眼睛位置
+        const eyeX = (reflectX1 + reflectX2) / 2;
+        const eyeY = (reflectY1 + reflectY2) / 2;
+        drawEye(eyeX, eyeY, interferenceColor);
+
+        // 5. 標註 θ 角
+        ctx.strokeStyle = "#60a5fa"; ctx.fillStyle = "#60a5fa"; ctx.font = "bold 20px Arial";
+        ctx.beginPath(); ctx.arc(centerX, topY, 50, Math.PI, Math.PI + thetaRad); ctx.stroke();
+        ctx.fillText("θ", centerX - 70, topY - 10);
+        ctx.beginPath(); ctx.arc(centerX, topY, 50, 2 * Math.PI - thetaRad, 2 * Math.PI); ctx.stroke();
+        ctx.fillText("θ", centerX + 55, topY - 10);
+    }
+
+    draw();
+</script>
+</body>
+</html>

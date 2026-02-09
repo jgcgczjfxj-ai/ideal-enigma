@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>物理實驗：繩波全路徑循環反射實驗室</title>
+    <style>
+        body { font-family: "微軟正黑體", sans-serif; background: #1a202c; color: white; display: flex; flex-direction: column; align-items: center; padding: 10px; margin: 0; }
+        .card { background: #2d3748; padding: 20px; border-radius: 20px; width: 95vw; max-width: 1050px; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+        .top-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 12px; gap: 10px; }
+        .mode-btn { flex: 1; padding: 10px; border: 2px solid #4a5568; background: #1a202c; color: #a0aec0; cursor: pointer; border-radius: 8px; font-weight: bold; transition: 0.3s; font-size: 0.9em; }
+        .mode-btn.active { border-color: #f6e05e; color: #f6e05e; }
+        canvas { background: #000; border-radius: 15px; width: 100%; border: 1px solid #4a5568; }
+        .dashboard { display: grid; gap: 10px; margin-top: 10px; }
+        .stat-box { background: rgba(0,0,0,0.3); padding: 10px; border-radius: 10px; text-align: center; border: 1px solid #4a5568; }
+        .val-text { color: #f6e05e; font-weight: bold; font-family: monospace; font-size: 1.2em; }
+        .controls-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-top: 15px; }
+        .control-group { background: rgba(0,0,0,0.2); padding: 15px; border-radius: 15px; border: 1px solid #4a5568; }
+        .slider-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 0.85em; }
+        .btn-fire { grid-column: span 3; padding: 15px; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; font-size: 1.2em; background: #48bb78; color: white; margin-top: 5px; }
+        select { background: #1a202c; color: white; border: 1px solid #4a5568; padding: 5px; border-radius: 5px; width: 100%; margin-top: 3px; }
+        
+        /* 新增：播放控制列樣式 */
+        .playback-controls { display: flex; gap: 10px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 12px; margin-bottom: 10px; justify-content: center; }
+        .play-btn { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .pause { background: #e53e3e; color: white; }
+        .play { background: #3182ce; color: white; }
+        .step { background: #718096; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="playback-controls">
+        <button id="btnPause" class="play-btn pause" onclick="togglePause()">暫停</button>
+        <button class="play-btn step" onclick="stepForward()">逐格前進 ➔</button>
+        <span style="margin-left:20px; color:#a0aec0; align-self:center; font-size:0.8em;">(暫停後可使用逐格前進觀察疊加瞬間)</span>
+    </div>
+
+    <div class="top-toolbar">
+        <button class="mode-btn active" id="btnSingle" onclick="setMode('single')">單繩模式</button>
+        <button class="mode-btn" id="btnDual" onclick="setMode('dual')">雙段串聯</button>
+        <button class="mode-btn" id="btnTriple" onclick="setMode('triple')">三段串聯</button>
+        <div style="flex:0.5; text-align:right; border-left:1px solid #4a5568; padding-left:10px;">
+            <span style="font-size:0.7em; color:#a0aec0;">倍率</span>
+            <input type="range" id="timeScale" min="0.01" max="1" step="0.01" value="0.2" oninput="updateUI()">
+            <span id="scaleVal" style="color:#f6e05e; font-size:0.8em;">0.20x</span>
+        </div>
+        <button class="mode-btn" style="background:#ed8936; color:white; border:none; flex:0.4;" onclick="initSim()">重置</button>
+    </div>
+
+    <canvas id="mainCanvas" width="1000" height="350"></canvas>
+    <div class="dashboard" id="dashContainer"></div>
+
+    <div class="controls-grid">
+        <div class="control-group">
+            <span style="color:#f6e05e; font-weight:bold; font-size:0.9em;">🌊 介質密度 (μ)</span>
+            <div class="slider-header"><label id="mu1Label">左繩 μ1</label><span class="val-text" id="muVal">0.5</span></div>
+            <input type="range" id="muRange" min="0.1" max="5.0" step="0.1" value="0.5" oninput="updateUI()">
+            <div id="dualControls" style="display:none; margin-top:8px;">
+                <div class="slider-header"><label id="mu2Label">中繩 μ2</label><span class="val-text" id="mu2Val">2.5</span></div>
+                <input type="range" id="mu2Range" min="0.1" max="5.0" step="0.1" value="2.5" oninput="updateUI()">
+            </div>
+            <div id="tripleControls" style="display:none; margin-top:8px;">
+                <div class="slider-header"><label>右繩 μ3</label><span class="val-text" id="mu3Val">0.5</span></div>
+                <input type="range" id="mu3Range" min="0.1" max="5.0" step="0.1" value="0.5" oninput="updateUI()">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <span style="color:#f6e05e; font-weight:bold; font-size:0.9em;">🧱 邊界條件</span>
+            <div style="margin-top:5px;">
+                <label style="font-size:0.8em;">左端波源邊界：</label>
+                <select id="leftEnd">
+                    <option value="free">自由端 (Free)</option>
+                    <option value="fixed">固定端 (Fixed)</option>
+                </select>
+            </div>
+            <div style="margin-top:10px;">
+                <label style="font-size:0.8em;">右端終點邊界：</label>
+                <select id="rightEnd">
+                    <option value="fixed">固定端 (Fixed)</option>
+                    <option value="free">自由端 (Free)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <span style="color:#f6e05e; font-weight:bold; font-size:0.9em;">🎯 波源參數</span>
+            <div class="slider-header"><label>張力 F (N)</label><span class="val-text" id="fVal">200</span></div>
+            <input type="range" id="fRange" min="50" max="800" step="10" value="200" oninput="updateUI()">
+            <div class="slider-header" style="margin-top:5px;"><label>脈衝波數量</label><span class="val-text" id="pulseNumVal">1</span></div>
+            <input type="range" id="pulseNum" min="1" max="5" step="1" value="1" oninput="updateUI()">
+        </div>
+
+        <button class="btn-fire" onclick="firePulse()">發射脈衝波</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('mainCanvas'), ctx = canvas.getContext('2d');
+    let expMode = 'single', n = 1000, spacing = 1.0, baselineY = 175;
+    let p = [], waveTime = 0, sourceHistory = [], isRunning = false;
+    let isPaused = false; // 新增：暫停狀態
+    const PX_PER_M = 20;
+
+    function setMode(mode) {
+        expMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('btn' + mode.charAt(0).toUpperCase() + mode.slice(1)).classList.add('active');
+        document.getElementById('dualControls').style.display = (mode !== 'single') ? 'block' : 'none';
+        document.getElementById('tripleControls').style.display = (mode === 'triple') ? 'block' : 'none';
+        document.getElementById('mu2Label').innerText = (mode === 'triple') ? '中繩 μ2' : '右繩 μ2';
+        document.getElementById('mu1Label').innerText = (mode === 'single') ? '全繩 μ' : '左繩 μ1';
+        initSim();
+    }
+
+    function togglePause() {
+        isPaused = !isPaused;
+        const btn = document.getElementById('btnPause');
+        btn.innerText = isPaused ? "播放" : "暫停";
+        btn.className = isPaused ? "play-btn play" : "play-btn pause";
+    }
+
+    function stepForward() {
+        if (!isRunning) isRunning = true;
+        // 即使在暫停狀態，也執行一次 update
+        forceUpdate();
+    }
+
+    function updateUI() {
+        const F = document.getElementById('fRange').value, mu1 = document.getElementById('muRange').value, mu2 = document.getElementById('mu2Range').value, mu3 = document.getElementById('mu3Range').value;
+        const v1 = Math.sqrt(F/mu1), v2 = Math.sqrt(F/mu2), v3 = Math.sqrt(F/mu3);
+        document.getElementById('fVal').innerText = F;
+        document.getElementById('muVal').innerText = mu1; document.getElementById('mu2Val').innerText = mu2; document.getElementById('mu3Val').innerText = mu3;
+        document.getElementById('pulseNumVal').innerText = document.getElementById('pulseNum').value;
+        document.getElementById('scaleVal').innerText = parseFloat(document.getElementById('timeScale').value).toFixed(2) + "x";
+        
+        const dash = document.getElementById('dashContainer');
+        if (expMode === 'single') { dash.style.gridTemplateColumns = "1fr"; dash.innerHTML = `<div class="stat-box"><span style="font-size:0.7em; color:#a0aec0;">波速 v</span><br><span class="val-text">${v1.toFixed(1)}</span> m/s</div>`; }
+        else if (expMode === 'dual') { dash.style.gridTemplateColumns = "1fr 1fr"; dash.innerHTML = `<div class="stat-box"><span style="font-size:0.7em; color:#60a5fa;">v1</span><br><span class="val-text">${v1.toFixed(1)}</span></div><div class="stat-box"><span style="font-size:0.7em; color:#f87171;">v2</span><br><span class="val-text">${v2.toFixed(1)}</span></div>`; }
+        else { dash.style.gridTemplateColumns = "1fr 1fr 1fr"; dash.innerHTML = `<div class="stat-box"><span style="font-size:0.7em; color:#60a5fa;">v1</span><br><span class="val-text">${v1.toFixed(1)}</span></div><div class="stat-box"><span style="font-size:0.7em; color:#f87171;">v2</span><br><span class="val-text">${v2.toFixed(1)}</span></div><div class="stat-box"><span style="font-size:0.7em; color:#48bb78;">v3</span><br><span class="val-text">${v3.toFixed(1)}</span></div>`; }
+    }
+
+    function initSim() {
+        p = []; waveTime = 0; sourceHistory = []; isRunning = false;
+        for (let i = 0; i < n; i++) p.push({ x: i * spacing, y: baselineY });
+        if(isPaused) togglePause(); // 重置時恢復播放
+        updateUI();
+    }
+
+    function firePulse() { initSim(); isRunning = true; }
+
+    function getSourceY(t) {
+        const pulseWidth = 0.5, num = parseInt(document.getElementById('pulseNum').value), gap = 0.7;
+        let totalDisp = 0;
+        for(let i=0; i<num; i++) {
+            let lt = t - (i * gap);
+            if (lt > 0 && lt < pulseWidth) {
+                let norm = lt / pulseWidth;
+                totalDisp += (norm < 0.3 ? Math.sin((norm/0.3)*Math.PI/2) : Math.cos(((norm-0.3)/0.7)*Math.PI/2)) * 70;
+            }
+        }
+        return baselineY - totalDisp;
+    }
+
+    // 將原本的 update 邏輯獨立出來，方便逐格功能呼叫
+    function forceUpdate() {
+        const F = parseFloat(document.getElementById('fRange').value), mu1 = parseFloat(document.getElementById('muRange').value), mu2 = parseFloat(document.getElementById('mu2Range').value), mu3 = parseFloat(document.getElementById('mu3Range').value);
+        const dt = (1/60) * parseFloat(document.getElementById('timeScale').value);
+        waveTime += dt;
+        sourceHistory.unshift({ y: getSourceY(waveTime), t: waveTime });
+        if (sourceHistory.length > 30000) sourceHistory.pop();
+
+        const v1 = Math.sqrt(F/mu1), v2 = Math.sqrt(F/mu2), v3 = Math.sqrt(F/mu3);
+        const L_m = (n * spacing) / PX_PER_M;
+        const leftRef = document.getElementById('leftEnd').value === 'fixed' ? -1 : 1;
+        const rightRef = document.getElementById('rightEnd').value === 'fixed' ? -1 : 1;
+
+        p.forEach((ball, i) => {
+            let x_m = ball.x / PX_PER_M;
+            let dy = 0;
+            
+            if (expMode === 'single') {
+                dy += (getH(waveTime - x_m/v1)-baselineY); // 去
+                dy += (getH(waveTime - (2*L_m-x_m)/v1)-baselineY) * rightRef; // 回
+                dy += (getH(waveTime - (2*L_m+x_m)/v1)-baselineY) * rightRef * leftRef; // 二次去
+            } else if (expMode === 'dual') {
+                let m1 = L_m/2;
+                let R12 = (v2-v1)/(v1+v2), T12 = 2*v2/(v1+v2), T21 = 2*v1/(v1+v2);
+                if (x_m <= m1) {
+                    dy += (getH(waveTime - x_m/v1)-baselineY); // 入射
+                    dy += (getH(waveTime - (2*m1-x_m)/v1)-baselineY) * R12; // 介面反射
+                    dy += (getH(waveTime - (m1/v1 + 2*(L_m-m1)/v2 + (m1-x_m)/v1))-baselineY) * T12 * rightRef * T21; // 終點回傳
+                } else {
+                    dy += (getH(waveTime - (m1/v1 + (x_m-m1)/v2))-baselineY) * T12; // 透射
+                    dy += (getH(waveTime - (m1/v1 + (2*L_m-m1-x_m)/v2))-baselineY) * T12 * rightRef; // 終點反射
+                }
+            } else {
+                let m1 = L_m/3, m2 = 2*L_m/3;
+                let R12=(v2-v1)/(v1+v2), T12=2*v2/(v1+v2), T21=2*v1/(v1+v2);
+                let R23=(v3-v2)/(v2+v3), T23=2*v3/(v2+v3), T32=2*v2/(v2+v3);
+                if (x_m <= m1) {
+                    dy += (getH(waveTime - x_m/v1)-baselineY);
+                    dy += (getH(waveTime - (2*m1-x_m)/v1)-baselineY) * R12;
+                    dy += (getH(waveTime - (m1/v1 + 2*(m2-m1)/v2 + (m1-x_m)/v1))-baselineY) * T12 * R23 * T21;
+                    dy += (getH(waveTime - (m1/v1 + (m2-m1)/v2 + 2*(L_m-m2)/v3 + (m2-m1)/v2 + (m1-x_m)/v1))-baselineY) * T12 * T23 * rightRef * T32 * T21;
+                } else if (x_m <= m2) {
+                    dy += (getH(waveTime - (m1/v1 + (x_m-m1)/v2))-baselineY) * T12;
+                    dy += (getH(waveTime - (m1/v1 + (2*m2-m1-x_m)/v2))-baselineY) * T12 * R23;
+                    dy += (getH(waveTime - (m1/v1 + (m2-m1)/v2 + 2*(L_m-m2)/v3 + (m2-x_m)/v2))-baselineY) * T12 * T23 * rightRef * T32;
+                } else {
+                    dy += (getH(waveTime - (m1/v1 + (m2-m1)/v2 + (x_m-m2)/v3))-baselineY) * T12 * T23;
+                    dy += (getH(waveTime - (m1/v1 + (m2-m1)/v2 + (2*L_m-m2-x_m)/v3))-baselineY) * T12 * T23 * rightRef;
+                }
+            }
+            ball.y = baselineY + dy;
+        });
+    }
+
+    function update() {
+        if (!isRunning || isPaused) return; // 如果暫停就不自動更新
+        forceUpdate();
+    }
+
+    function getH(t) {
+        if (t <= 0 || sourceHistory.length === 0) return baselineY;
+        let h = sourceHistory, low = 0, high = h.length - 1;
+        while(low <= high) {
+            let mid = Math.floor((low+high)/2);
+            if(h[mid].t < t) high = mid-1; else low = mid+1;
+        }
+        let i = Math.max(0, high);
+        if (h[i] && h[i+1]) {
+            let r = (t - h[i+1].t) / (h[i].t - h[i+1].t);
+            return h[i+1].y + r * (h[i].y - h[i+1].y);
+        }
+        return baselineY;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const mu1 = parseFloat(document.getElementById('muRange').value), mu2 = parseFloat(document.getElementById('mu2Range').value), mu3 = parseFloat(document.getElementById('mu3Range').value);
+        for (let i = 0; i < n - 1; i++) {
+            let curMu = mu1, curColor = "#60a5fa"; 
+            if (expMode === 'dual' && i >= n/2) { curMu = mu2; curColor = "#f87171"; }
+            if (expMode === 'triple') { if (i >= n/3 && i < 2*n/3) { curMu = mu2; curColor = "#f87171"; } else if (i >= 2*n/3) { curMu = mu3; curColor = "#48bb78"; } }
+            ctx.beginPath(); ctx.lineWidth = 1 + curMu * 3; ctx.strokeStyle = curColor; ctx.moveTo(p[i].x, p[i].y); ctx.lineTo(p[i+1].x, p[i+1].y); ctx.stroke();
+        }
+        // 畫邊界球
+        ctx.fillStyle = (document.getElementById('leftEnd').value === 'fixed') ? "#ef4444" : "#10b981";
+        ctx.beginPath(); ctx.arc(p[0].x, p[0].y, 8, 0, 7); ctx.fill();
+        ctx.fillStyle = (document.getElementById('rightEnd').value === 'fixed') ? "#ef4444" : "#10b981";
+        ctx.beginPath(); ctx.arc(p[n-1].x, p[n-1].y, 10, 0, 7); ctx.fill();
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+    setMode('single'); loop();
+</script>
+</body>
+</html>>
